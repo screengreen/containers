@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notes-api
+  labels:
+    app: notes-api
+    app.kubernetes.io/part-of: notes
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notes-api
+  template:
+    metadata:
+      labels:
+        app: notes-api
+        app.kubernetes.io/component: backend
+        app.kubernetes.io/part-of: notes
+    spec:
+      initContainers:
+        - name: init-db
+          image: postgres:16
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: notes-config
+            - secretRef:
+                name: postgres-secret
+          command:
+            - sh
+            - -ec
+            - |
+              export PGPASSWORD="$POSTGRES_PASSWORD"
+              export PGCONNECT_TIMEOUT=3
+
+              until psql -w \
+                -h "$POSTGRES_HOST" \
+                -p "$POSTGRES_PORT" \
+                -U "$POSTGRES_USER" \
+                -d "$POSTGRES_DB" \
+                -c "SELECT 1" >/dev/null 2>&1
+              do
+                echo "Waiting for PostgreSQL"
+                sleep 3
+              done
+
+              echo "PostgreSQL is ready"
+
+              psql -w \
+                -h "$POSTGRES_HOST" \
+                -p "$POSTGRES_PORT" \
+                -U "$POSTGRES_USER" \
+                -d "$POSTGRES_DB" \
+                -v ON_ERROR_STOP=1 \
+                -c "CREATE TABLE IF NOT EXISTS notes (
+                  id SERIAL PRIMARY KEY,
+                  text TEXT NOT NULL
+                );"
+
+              echo "Database initialization completed"
+
+      containers:
+        - name: notes-api
+          image: notes-api:v1
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: notes-config
+            - secretRef:
+                name: postgres-secret
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 2
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
