@@ -1,0 +1,10 @@
+FROM jupyterhub/jupyterhub:latest
+
+COPY . /srv/jupyterhub/
+
+RUN apt update
+RUN apt -y install git vim nano curl htop
+
+WORKDIR /data
+
+ENTRYPOINT jupyterhub --log-level=DEBUG

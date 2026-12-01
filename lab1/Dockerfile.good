@@ -1,0 +1,15 @@
+FROM jupyterhub/jupyterhub:5.2.1
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd -m jupyter \
+ && mkdir /data \
+ && chown jupyter /data
+
+USER jupyter
+WORKDIR /data
+VOLUME /data
+EXPOSE 8000
+
+CMD ["jupyterhub"]
