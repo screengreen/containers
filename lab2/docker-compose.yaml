@@ -1,0 +1,67 @@
+services:
+
+  # Одноразовый init-сервис: создаёт базу для JupyterHub и завершается
+  init_db:
+    container_name: init-db-container
+    image: python:3.11-slim
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    volumes:
+      - ./init_db.py:/app/init_db.py:ro
+    command: sh -c "pip install --quiet 'psycopg[binary]' && python /app/init_db.py"
+    restart: "no"
+    networks:
+      - webnet
+
+  # База данных PostgreSQL
+  db:
+    container_name: postgres-container
+    image: postgres:14
+    env_file: .env
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - webnet
+
+  # Приложение: JupyterHub, хранит свои данные в PostgreSQL
+  jupyterhub:
+    container_name: jupyterhub-container
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: lab2-jupyterhub:1.0
+    depends_on:
+      init_db:
+        condition: service_completed_successfully
+    env_file: .env
+    volumes:
+      - ./jupyterhub_config.py:/srv/jupyterhub/jupyterhub_config.py:ro
+      - jupyterhub_data:/data
+    command: ["jupyterhub", "-f", "/srv/jupyterhub/jupyterhub_config.py"]
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/hub/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+    networks:
+      - webnet
+
+volumes:
+  db_data:
+  jupyterhub_data:
+
+networks:
+  webnet:
+    driver: bridge

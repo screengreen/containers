@@ -3,5 +3,4 @@ lab*.pdf
 
 .DS_Store
 __pycache__/
-.env
 secret.yaml
